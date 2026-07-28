@@ -1,0 +1,6 @@
+{
+  "name": "Package a Manifest V3 Chrome extension",
+  "description": "Validate and package Release and Chrome Web Store ZIP files.",
+  "iconName": "octicon package",
+  "categories": ["Continuous integration"]
+}

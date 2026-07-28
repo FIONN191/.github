@@ -1,0 +1,83 @@
+name: Reusable Pages Deployment
+
+on:
+  workflow_call:
+    inputs:
+      install-command:
+        description: Optional dependency installation command
+        required: false
+        type: string
+        default: ""
+      build-command:
+        description: Optional production build command
+        required: false
+        type: string
+        default: ""
+      working-directory:
+        description: Directory in which install and build commands run
+        required: false
+        type: string
+        default: "."
+      artifact-path:
+        description: Static site directory uploaded to GitHub Pages
+        required: false
+        type: string
+        default: "."
+      node-version:
+        description: Node.js version used when install or build commands are set
+        required: false
+        type: string
+        default: "22"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        if: inputs.install-command != '' || inputs.build-command != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Install dependencies
+        if: inputs.install-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.install-command }}
+        shell: bash
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Build site
+        if: inputs.build-command != ''
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          COMMAND: ${{ inputs.build-command }}
+        shell: bash
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.artifact-path }}
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

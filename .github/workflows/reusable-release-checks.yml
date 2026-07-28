@@ -1,0 +1,33 @@
+name: Reusable Release Link Checks
+
+on:
+  workflow_call:
+    inputs:
+      urls:
+        description: Newline-separated public URLs to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify public URLs
+        env:
+          URLS: ${{ inputs.urls }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          checked=0
+          while IFS= read -r url; do
+            [[ -z "$url" ]] && continue
+            curl --fail --location --silent --show-error \
+              --retry 3 --retry-all-errors --max-time 60 \
+              --output /dev/null "$url"
+            checked=$((checked + 1))
+          done <<< "$URLS"
+          test "$checked" -gt 0
+

@@ -1,0 +1,6 @@
+{
+  "name": "Build macOS and Windows desktop packages",
+  "description": "Starter workflow for projects that implement scripts/build-release.sh.",
+  "iconName": "octicon desktop-download",
+  "categories": ["Continuous integration"]
+}

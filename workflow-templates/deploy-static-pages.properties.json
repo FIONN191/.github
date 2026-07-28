@@ -1,0 +1,6 @@
+{
+  "name": "Deploy a static site to GitHub Pages",
+  "description": "Publish a buildless HTML/CSS/JavaScript project with a one-click online entry.",
+  "iconName": "octicon browser",
+  "categories": ["Deployment"]
+}

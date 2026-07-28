@@ -1,0 +1,17 @@
+name: Package Chrome Extension
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    uses: FIONN191/.github/.github/workflows/reusable-extension-release.yml@main
+    with:
+      extension-directory: .
+      artifact-prefix: chrome-extension

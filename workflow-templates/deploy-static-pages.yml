@@ -1,0 +1,21 @@
+name: Deploy Static Site to Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    uses: FIONN191/.github/.github/workflows/reusable-pages.yml@main
+    with:
+      artifact-path: .

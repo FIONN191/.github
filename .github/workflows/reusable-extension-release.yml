@@ -1,0 +1,136 @@
+name: Reusable Chrome Extension Release
+
+on:
+  workflow_call:
+    inputs:
+      extension-directory:
+        description: Directory containing manifest.json
+        required: true
+        type: string
+      artifact-prefix:
+        description: Stable file-name prefix
+        required: true
+        type: string
+      test-command:
+        description: Optional test command executed before packaging
+        required: false
+        type: string
+        default: ""
+      node-version:
+        description: Node.js version used when a test command is set
+        required: false
+        type: string
+        default: "22"
+    outputs:
+      version:
+        description: Version read from manifest.json
+        value: ${{ jobs.package.outputs.version }}
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        if: inputs.test-command != ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Run tests
+        if: inputs.test-command != ''
+        env:
+          COMMAND: ${{ inputs.test-command }}
+        shell: bash
+        run: bash -euo pipefail -c "$COMMAND"
+
+      - name: Validate extension manifest
+        id: manifest
+        env:
+          EXTENSION_DIRECTORY: ${{ inputs.extension-directory }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          manifest="$EXTENSION_DIRECTORY/manifest.json"
+          test -s "$manifest"
+          test "$(jq -r '.manifest_version' "$manifest")" = "3"
+          version="$(jq -er '.version | select(type == "string" and length > 0)' "$manifest")"
+          jq -e '.name | type == "string" and length > 0' "$manifest" >/dev/null
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Verify release tag
+        if: github.ref_type == 'tag'
+        env:
+          VERSION: ${{ steps.manifest.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_NAME" != "$VERSION" && "$GITHUB_REF_NAME" != "v$VERSION" ]]; then
+            echo "Tag $GITHUB_REF_NAME does not match manifest version $VERSION" >&2
+            exit 1
+          fi
+
+      - name: Package extension
+        id: archive
+        env:
+          ARTIFACT_PREFIX: ${{ inputs.artifact-prefix }}
+          EXTENSION_DIRECTORY: ${{ inputs.extension-directory }}
+          VERSION: ${{ steps.manifest.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          stage="$RUNNER_TEMP/extension-package"
+          mkdir -p "$stage"
+          rsync -a \
+            --exclude '.DS_Store' \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude '*.md' \
+            --exclude '*.map' \
+            --exclude 'node_modules' \
+            --exclude 'tests' \
+            "$EXTENSION_DIRECTORY/" "$stage/"
+          test -s "$stage/manifest.json"
+          release_zip="$ARTIFACT_PREFIX-v$VERSION-chrome.zip"
+          store_zip="$ARTIFACT_PREFIX-v$VERSION-web-store.zip"
+          (
+            cd "$stage"
+            zip -qr "$GITHUB_WORKSPACE/$release_zip" .
+          )
+          cp "$release_zip" "$store_zip"
+          echo "release-zip=$release_zip" >> "$GITHUB_OUTPUT"
+          echo "store-zip=$store_zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload workflow artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact-prefix }}-v${{ steps.manifest.outputs.version }}
+          path: |
+            ${{ steps.archive.outputs.release-zip }}
+            ${{ steps.archive.outputs.store-zip }}
+          if-no-files-found: error
+
+      - name: Create or update tagged release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ZIP: ${{ steps.archive.outputs.release-zip }}
+          STORE_ZIP: ${{ steps.archive.outputs.store-zip }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$RELEASE_ZIP" "$STORE_ZIP" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "$RELEASE_ZIP" "$STORE_ZIP" \
+              --title "$GITHUB_REF_NAME" \
+              --generate-notes
+          fi
